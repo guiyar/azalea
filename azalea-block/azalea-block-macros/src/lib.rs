@@ -154,6 +154,7 @@ pub fn make_block_states(input: TokenStream) -> TokenStream {
 
     let mut from_state_to_block_table = quote! {};
     let mut state_counts_per_block_table = quote! {};
+    let mut first_state_ids_per_block_table = quote! {};
 
     let mut from_kind_to_block_match = quote! {};
     let mut from_kind_to_state_match = quote! {};
@@ -461,6 +462,7 @@ pub fn make_block_states(input: TokenStream) -> TokenStream {
 
         let num_states = last_state_id - first_state_id + 1;
         state_counts_per_block_table.extend(quote! { #num_states, });
+        first_state_ids_per_block_table.extend(quote! { #first_state_id, });
 
         let mut property_map_inner = quote! {};
         let mut get_property_match_inner = quote! {};
@@ -638,6 +640,9 @@ pub fn make_block_states(input: TokenStream) -> TokenStream {
 
             /// Map of [`BlockKind`] IDs to unique state counts.
             pub static STATE_COUNT_TABLE: [BlockStateIntegerRepr; BlockKind::MAX_ID as usize + 1] = [#state_counts_per_block_table];
+
+            /// Map of [`BlockKind`] IDs to the first state ID of each block.
+            pub(crate) static FIRST_STATE_ID_TABLE: [BlockStateIntegerRepr; BlockKind::MAX_ID as usize + 1] = [#first_state_ids_per_block_table];
 
             impl From<BlockKind> for Box<dyn BlockTrait> {
                 fn from(block: BlockKind) -> Self {

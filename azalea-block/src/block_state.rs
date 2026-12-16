@@ -100,10 +100,11 @@ impl BlockState {
     pub const fn count_states(b: BlockKind) -> usize {
         crate::generated::blocks::STATE_COUNT_TABLE[b as usize] as usize
     }
+    /// Iterate over all states of a block kind in ascending state ID order.
     pub fn from_block_kind(b: BlockKind) -> impl Iterator<Item = Self> {
         let num_states = Self::count_states(b) as BlockStateIntegerRepr;
-        let min_id = BlockState::from(b).id;
-        let max_id = min_id + num_states - 1;
+        let min_id = crate::generated::blocks::FIRST_STATE_ID_TABLE[b as usize];
+        let max_id = min_id + (num_states - 1);
 
         (min_id..=max_id).map(BlockState::new_const)
     }
@@ -198,6 +199,34 @@ mod tests {
 
         assert!(BlockState::try_from(BlockState::MAX_ID).is_ok());
         assert!(BlockState::try_from(BlockState::MAX_ID + 1).is_err());
+    }
+
+    #[test]
+    fn test_from_block_kind() {
+        let mut seen = vec![false; usize::from(BlockState::MAX_ID) + 1];
+
+        for id in 0..=BlockKind::MAX_ID {
+            let kind = BlockKind::try_from(id).unwrap();
+            let states: Vec<_> = BlockState::from_block_kind(kind).collect();
+
+            assert_eq!(states.len(), BlockState::count_states(kind), "{kind:?}");
+            assert!(states.contains(&BlockState::from(kind)), "{kind:?}");
+            assert!(
+                states
+                    .windows(2)
+                    .all(|pair| pair[0].id() + 1 == pair[1].id()),
+                "{kind:?}"
+            );
+
+            for state in states {
+                assert_eq!(BlockKind::from(state), kind, "state {}", state.id());
+                let entry = &mut seen[usize::from(state.id())];
+                assert!(!*entry, "duplicate state {}", state.id());
+                *entry = true;
+            }
+        }
+
+        assert!(seen.into_iter().all(|seen| seen));
     }
 
     #[test]
