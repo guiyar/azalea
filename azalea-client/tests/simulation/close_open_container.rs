@@ -4,9 +4,15 @@ use azalea_core::position::ChunkPos;
 use azalea_entity::inventory::Inventory;
 use azalea_protocol::packets::{
     ConnectionProtocol,
-    game::{ClientboundContainerClose, ClientboundOpenScreen, ClientboundSetChunkCacheCenter},
+    game::{
+        ClientboundContainerClose, ClientboundContainerSetContent, ClientboundContainerSetSlot,
+        ClientboundOpenScreen, ClientboundSetChunkCacheCenter, ClientboundSetCursorItem,
+    },
 };
-use azalea_registry::builtin::MenuKind;
+use azalea_registry::{
+    builtin::{ItemKind, MenuKind},
+    item::ItemStack,
+};
 
 #[test]
 fn test_close_open_container() {
@@ -63,5 +69,58 @@ fn test_close_open_container() {
     simulation.with_component(|inventory: &Inventory| {
         assert!(inventory.container_menu.is_none());
         assert_eq!(inventory.id, 0);
+    });
+}
+
+#[test]
+fn test_container_transaction_state_follows_wire_order() {
+    let _lock = init();
+    let mut simulation = Simulation::new(ConnectionProtocol::Game);
+    simulation.receive_packet(default_login_packet());
+    simulation.tick();
+    simulation.receive_packet(ClientboundOpenScreen {
+        container_id: 1,
+        menu_type: MenuKind::Generic9x3,
+        title: FormattedText::default(),
+    });
+    simulation.tick();
+
+    simulation.receive_packet(ClientboundContainerSetContent {
+        container_id: 1,
+        state_id: 10,
+        items: vec![ItemStack::Empty; 63],
+        carried_item: ItemKind::Stone.into(),
+    });
+    simulation.tick();
+    simulation.with_component(|inventory: &Inventory| {
+        assert_eq!(inventory.state_id, 10);
+        assert_eq!(inventory.carried, ItemKind::Stone.into());
+    });
+
+    simulation.receive_packet(ClientboundContainerSetContent {
+        container_id: 1,
+        state_id: 11,
+        items: vec![ItemStack::Empty; 63],
+        carried_item: ItemKind::Stone.into(),
+    });
+    simulation.receive_packet(ClientboundContainerSetSlot {
+        container_id: 1,
+        state_id: 12,
+        slot: 0,
+        item_stack: ItemKind::Dirt.into(),
+    });
+    simulation.receive_packet(ClientboundSetCursorItem {
+        contents: ItemKind::Diamond.into(),
+    });
+    simulation.receive_packet(ClientboundContainerSetContent {
+        container_id: 2,
+        state_id: 99,
+        items: vec![ItemStack::Empty; 63],
+        carried_item: ItemStack::Empty,
+    });
+    simulation.tick();
+    simulation.with_component(|inventory: &Inventory| {
+        assert_eq!(inventory.state_id, 12);
+        assert_eq!(inventory.carried, ItemKind::Diamond.into());
     });
 }

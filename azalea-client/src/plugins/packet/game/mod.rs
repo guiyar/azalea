@@ -392,6 +392,11 @@ impl GamePacketHandler<'_> {
 
     pub fn set_cursor_item(&mut self, p: &ClientboundSetCursorItem) {
         debug!("Got set cursor item packet {p:?}");
+
+        as_system::<Query<&mut Inventory>>(self.ecs, |mut query| {
+            let mut inventory = query.get_mut(self.player).unwrap();
+            inventory.carried = p.contents.clone();
+        });
     }
 
     pub fn update_tags(&mut self, _p: &ClientboundUpdateTags) {
@@ -1133,6 +1138,12 @@ impl GamePacketHandler<'_> {
 
         as_system::<(Commands, Query<&mut Inventory>)>(self.ecs, |(mut commands, mut query)| {
             let mut inventory = query.get_mut(self.player).unwrap();
+
+            // Update the active menu's transaction state in wire order.
+            if p.container_id == inventory.id {
+                inventory.state_id = p.state_id;
+                inventory.carried = p.carried_item.clone();
+            }
 
             // container id 0 is always the player's inventory
             if p.container_id == 0 {
