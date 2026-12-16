@@ -1425,15 +1425,22 @@ impl GamePacketHandler<'_> {
                     });
                 }
 
-                // set the partial world to an empty world (when we add chunks
-                // or entities, those will be in the `worlds`)
-
-                *world_holder.partial.write() = PartialWorld::new(
-                    azalea_world::chunk::calculate_chunk_storage_range(
-                        client_information.view_distance.into(),
-                    ),
-                    Some(self.player),
-                );
+                {
+                    let mut partial = world_holder.partial.write();
+                    if Arc::ptr_eq(&world_holder.shared, &weak_world) {
+                        // A same-world respawn retains the server's chunk view.
+                        // Respawn still clears the entity bookkeeping.
+                        partial.entity_infos =
+                            azalea_world::PartialEntityInfos::new(Some(self.player));
+                    } else {
+                        *partial = PartialWorld::new(
+                            azalea_world::chunk::calculate_chunk_storage_range(
+                                client_information.view_distance.into(),
+                            ),
+                            Some(self.player),
+                        );
+                    }
+                }
                 world_holder.shared = weak_world;
 
                 // every entity is now unloaded by this player

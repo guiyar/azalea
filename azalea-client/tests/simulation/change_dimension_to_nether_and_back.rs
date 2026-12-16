@@ -122,3 +122,40 @@ fn generic_test_change_dimension_to_nether_and_back(using_respawn: bool) {
         .chunk(ChunkPos::new(0, 0))
         .expect("chunk should exist");
 }
+
+#[test]
+fn test_same_world_respawn_retains_only_subscribed_chunks() {
+    use azalea_protocol::packets::game::c_forget_level_chunk::ClientboundForgetLevelChunk;
+
+    let _lock = init();
+    let mut simulation = Simulation::new(ConnectionProtocol::Configuration);
+    receive_default_registries(&mut simulation);
+    simulation.tick();
+    simulation.receive_packet(ClientboundFinishConfiguration);
+    simulation.tick();
+
+    let world_name = Identifier::new("azalea:respawn");
+    simulation.receive_packet(make_basic_login_packet(
+        DimensionKind::Overworld,
+        world_name.clone(),
+    ));
+    simulation.tick();
+
+    let retained = ChunkPos::new(0, 1);
+    let forgotten = ChunkPos::new(0, -1);
+    for chunk in [retained, forgotten] {
+        simulation.receive_packet(make_basic_empty_chunk(chunk, (384 + 64) / 16));
+    }
+    simulation.tick();
+    assert!(simulation.chunk(retained).is_some());
+    assert!(simulation.chunk(forgotten).is_some());
+
+    simulation.receive_packet(make_basic_respawn_packet(
+        DimensionKind::Overworld,
+        world_name,
+    ));
+    simulation.receive_packet(ClientboundForgetLevelChunk { pos: forgotten });
+    simulation.tick();
+    assert!(simulation.chunk(retained).is_some());
+    assert!(simulation.chunk(forgotten).is_none());
+}
