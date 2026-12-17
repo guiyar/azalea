@@ -3,7 +3,8 @@ use azalea_core::{
     entity_id::MinecraftEntityId,
     position::{BlockPos, ChunkPos, Vec3},
 };
-use azalea_registry::builtin::EntityKind;
+use azalea_registry::{builtin::EntityKind, item::{ItemStack, components::EquipmentSlot}};
+use std::collections::HashMap;
 use azalea_world::WorldName;
 use bevy_ecs::{bundle::Bundle, component::Component};
 use derive_more::{Deref, DerefMut};
@@ -68,6 +69,26 @@ impl EntityBundle {
             fluid_on_eyes: FluidOnEyes(FluidKind::Empty),
             on_climbable: OnClimbable(false),
             active_effects: ActiveEffects::default(),
+        }
+    }
+}
+
+/// Equipment reported by the server for an entity.
+#[derive(Clone, Component, Debug, Default, PartialEq)]
+pub struct EntityEquipment {
+    slots: HashMap<EquipmentSlot, ItemStack>,
+}
+
+impl EntityEquipment {
+    pub fn get(&self, slot: EquipmentSlot) -> Option<&ItemStack> {
+        self.slots.get(&slot)
+    }
+
+    pub fn set(&mut self, slot: EquipmentSlot, stack: ItemStack) {
+        if stack.is_empty() {
+            self.slots.remove(&slot);
+        } else {
+            self.slots.insert(slot, stack);
         }
     }
 }

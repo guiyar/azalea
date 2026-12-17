@@ -8,7 +8,7 @@ use azalea_core::{
     position::{ChunkPos, Vec3},
 };
 use azalea_entity::{
-    Dead, EntityBundle, EntityKindComponent, HasClientLoaded, LoadedBy, LocalEntity, LookDirection,
+    Dead, EntityBundle, EntityEquipment, EntityKindComponent, HasClientLoaded, LoadedBy, LocalEntity, LookDirection,
     Physics, PlayerAbilities, Position,
     effect_events::{AddEffectEvent, RemoveEffectsEvent},
     indexing::{EntityIdIndex, EntityUuidIndex},
@@ -1065,7 +1065,30 @@ impl GamePacketHandler<'_> {
     }
 
     pub fn set_equipment(&mut self, p: &ClientboundSetEquipment) {
-        debug!("Got set equipment packet {p:?}");
+        as_system::<(Commands, Query<(&EntityIdIndex, &WorldHolder)>)>(
+            self.ecs,
+            |(mut commands, query)| {
+                let Ok((index, world_holder)) = query.get(self.player) else {
+                    return;
+                };
+                let Some(entity) = index.get_by_minecraft_entity(p.entity_id) else {
+                    return;
+                };
+                let slots = p.slots.slots.clone();
+                commands.entity(entity).queue(RelativeEntityUpdate::new(
+                    world_holder.partial.clone(),
+                    move |entity| {
+                        let mut equipment = entity.get::<EntityEquipment>().cloned().unwrap_or_default();
+                        for (slot, stack) in slots {
+                            equipment.set(slot, stack);
+                        }
+                        if entity.get::<EntityEquipment>() != Some(&equipment) {
+                            entity.insert(equipment);
+                        }
+                    },
+                ));
+            },
+        );
     }
 
     pub fn update_mob_effect(&mut self, p: &ClientboundUpdateMobEffect) {
