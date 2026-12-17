@@ -312,7 +312,8 @@ fn e(v: EntityDataValue, id: u8, struct_name: &str) -> UpdateMetadataError {
                         "#[derive(Component, Deref, DerefMut, Clone, Copy, PartialEq)]"
                     )
                     code.append(f"/// A metadata field for [{entity_struct_name}].")
-                    code.append(f"pub struct {struct_name}(pub bool);")
+                    rust_type = "DyeColor" if name == "sheep_color" else "bool"
+                    code.append(f"pub struct {struct_name}(pub {rust_type});")
                     entity_metadata_doc_code.append(f"/// - [{struct_name}]")
 
         # add the entity struct and Bundle struct
@@ -448,9 +449,14 @@ fn e(v: EntityDataValue, id: u8, struct_name: &str) -> UpdateMetadataError {
                     name = maybe_rename_field(name, index)
                     field_struct_name = upper_first_letter(to_camel_case(name))
 
-                    code.append(
-                        f"entity.insert({field_struct_name}(bitfield & {mask} != 0));"
-                    )
+                    if name == "sheep_color":
+                        code.append(
+                            f"entity.insert({field_struct_name}(<DyeColor as azalea_buf::AzBuf>::azalea_read(Default::default(), &mut std::io::Cursor::new(&[bitfield & {mask}][..])).unwrap_or_default()));"
+                        )
+                    else:
+                        code.append(
+                            f"entity.insert({field_struct_name}(bitfield & {mask} != 0));"
+                        )
                 code.append("            },")
         code.append("            _ => {}")
         code.append("        }")
@@ -628,7 +634,10 @@ fn e(v: EntityDataValue, id: u8, struct_name: &str) -> UpdateMetadataError {
                     for mask, name in name_or_bitfield.items():
                         name = maybe_rename_field(name, index)
                         mask = int(mask, 0)
-                        if default is None:
+                        if name == "sheep_color":
+                            assert default is None or default & mask == 0
+                            bit_default = "DyeColor::default()"
+                        elif default is None:
                             bit_default = "false"
                         else:
                             bit_default = "true" if (default & mask != 0) else "false"
@@ -828,6 +837,8 @@ def get_entity_metadata_names(entity_id: str, burger_entity_metadata: dict):
                     )
                     bitfield_hex_mask = hex(bitfield_item["mask"])
                     clean_bitfield[bitfield_hex_mask] = bitfield_item_name
+                if entity_id == "sheep":
+                    clean_bitfield["0xf"] = "sheep_color"
                 mapped_metadata_names[first_byte_index] = clean_bitfield
     return mapped_metadata_names
 
