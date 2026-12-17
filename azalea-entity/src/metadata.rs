@@ -6798,6 +6798,9 @@ impl Default for RabbitMetadataBundle {
 #[derive(Component, Deref, DerefMut, Clone, Copy, PartialEq)]
 /// A metadata field for [Sheep].
 pub struct SheepSheared(pub bool);
+#[derive(Component, Deref, DerefMut, Clone, Copy, PartialEq)]
+/// A metadata field for [Sheep].
+pub struct SheepColor(pub DyeColor);
 /// The marker component for entities of type `minecraft:sheep`.
 ///
 /// # Metadata
@@ -6806,6 +6809,7 @@ pub struct SheepSheared(pub bool);
 /// to have, in addition to the metadata components from parent types:
 ///
 /// - [SheepSheared]
+/// - [SheepColor]
 ///
 /// # Parents
 ///
@@ -6837,6 +6841,13 @@ impl Sheep {
                     .into_byte()
                     .map_err(|v| e(v, d.index, "<bitfield>"))?;
                 entity.insert(SheepSheared(bitfield & 0x10 != 0));
+                entity.insert(SheepColor(
+                    <DyeColor as azalea_buf::AzBuf>::azalea_read(
+                        Default::default(),
+                        &mut std::io::Cursor::new(&[bitfield & 0xf][..]),
+                    )
+                    .unwrap_or_default(),
+                ));
             }
             _ => {}
         }
@@ -6852,6 +6863,7 @@ pub struct SheepMetadataBundle {
     _marker: Sheep,
     parent: AbstractAnimalMetadataBundle,
     sheep_sheared: SheepSheared,
+    sheep_color: SheepColor,
 }
 impl Default for SheepMetadataBundle {
     fn default() -> Self {
@@ -6859,6 +6871,7 @@ impl Default for SheepMetadataBundle {
             _marker: Sheep,
             parent: Default::default(),
             sheep_sheared: SheepSheared(false),
+            sheep_color: SheepColor(DyeColor::default()),
         }
     }
 }
