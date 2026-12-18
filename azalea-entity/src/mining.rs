@@ -57,7 +57,7 @@ fn has_correct_tool_for_drops(block: &dyn BlockTrait, item: &ItemStack) -> bool 
     let registry_block = block.as_block_kind();
     for rule in &tool.rules {
         if let Some(correct) = rule.correct_for_drops
-            && rule.blocks.contains(registry_block)
+            && rule.matches_block(registry_block)
         {
             return correct;
         }
@@ -122,10 +122,105 @@ fn base_destroy_speed(block: BlockKind, item: &ItemStack) -> f32 {
     let Some(tool) = tool else { return 1. };
     for rule in &tool.rules {
         if let Some(speed) = rule.speed
-            && rule.blocks.contains(block)
+            && rule.matches_block(block)
         {
             return speed;
         }
     }
     tool.default_mining_speed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use azalea_block::BlockState;
+    use azalea_registry::builtin::ItemKind;
+
+    #[test]
+    fn every_mining_tool_tier_resolves_its_block_tags() {
+        use ItemKind::*;
+        let targets = [
+            BlockKind::Stone,
+            BlockKind::Dirt,
+            BlockKind::OakLog,
+            BlockKind::HayBlock,
+        ];
+        let tiers = [
+            ([WoodenPickaxe, WoodenShovel, WoodenAxe, WoodenHoe], 2.),
+            ([StonePickaxe, StoneShovel, StoneAxe, StoneHoe], 4.),
+            ([CopperPickaxe, CopperShovel, CopperAxe, CopperHoe], 5.),
+            ([IronPickaxe, IronShovel, IronAxe, IronHoe], 6.),
+            ([DiamondPickaxe, DiamondShovel, DiamondAxe, DiamondHoe], 8.),
+            ([NetheritePickaxe, NetheriteShovel, NetheriteAxe, NetheriteHoe], 9.),
+            ([GoldenPickaxe, GoldenShovel, GoldenAxe, GoldenHoe], 12.),
+        ];
+        for (items, expected_speed) in tiers {
+            for (item, block) in items.into_iter().zip(targets) {
+                let stack = ItemStack::from(item);
+                assert_eq!(
+                    base_destroy_speed(block, &stack),
+                    expected_speed,
+                    "{item:?} on {block:?}"
+                );
+            }
+        }
+
+        for sword in [WoodenSword, StoneSword, CopperSword, IronSword, DiamondSword,
+            NetheriteSword, GoldenSword] {
+            let stack = ItemStack::from(sword);
+            assert_eq!(base_destroy_speed(BlockKind::Cobweb, &stack), 15.);
+            assert_eq!(base_destroy_speed(BlockKind::Bamboo, &stack), f32::MAX);
+        }
+        let shears = ItemStack::from(Shears);
+        assert_eq!(base_destroy_speed(BlockKind::Cobweb, &shears), 15.);
+        assert_eq!(base_destroy_speed(BlockKind::WhiteWool, &shears), 5.);
+    }
+
+    #[test]
+    fn all_default_tools_have_a_positive_fallback_mining_speed() {
+        for id in 0..=ItemKind::MAX_ID {
+            let Ok(item) = ItemKind::try_from(id) else {
+                continue;
+            };
+            let stack = ItemStack::from(item);
+            let Some(tool) = stack.get_component::<Tool>() else {
+                continue;
+            };
+            assert_eq!(tool.default_mining_speed, 1., "{item:?}");
+            for block in [BlockKind::Dirt, BlockKind::Stone, BlockKind::OakLog,
+                BlockKind::HayBlock, BlockKind::WhiteWool, BlockKind::Cobweb] {
+                assert!(
+                    base_destroy_speed(block, &stack) > 0.,
+                    "{item:?} cannot mine {block:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn filled_server_tag_membership_takes_precedence() {
+        use azalea_core::identifier::Identifier;
+        use azalea_registry::{HolderSet, item::components::ToolRule};
+
+        let rule = ToolRule {
+            blocks: HolderSet::Named {
+                key: Identifier::new("minecraft:mineable/pickaxe"),
+                contents: vec![Identifier::new("minecraft:dirt")],
+            },
+            ..Default::default()
+        };
+        assert!(rule.matches_block(BlockKind::Dirt));
+        assert!(!rule.matches_block(BlockKind::Stone));
+    }
+
+    #[test]
+    fn mining_tier_controls_correct_drops() {
+        let stone = BlockState::from(BlockKind::Stone);
+        let ore = BlockState::from(BlockKind::DiamondOre);
+        let wooden = ItemStack::from(ItemKind::WoodenPickaxe);
+        let iron = ItemStack::from(ItemKind::IronPickaxe);
+        assert!(has_correct_tool_for_drops(stone.to_trait(), &wooden));
+        assert!(!has_correct_tool_for_drops(ore.to_trait(), &wooden));
+        assert!(has_correct_tool_for_drops(ore.to_trait(), &iron));
+    }
 }

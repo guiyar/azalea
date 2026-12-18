@@ -582,15 +582,29 @@ pub struct ToolRule {
     pub correct_for_drops: Option<bool>,
 }
 
+impl ToolRule {
+    /// Test a tool rule against a block. Named sets from the default item
+    /// data or the wire do not carry their members; fall back to the generated
+    /// vanilla block tags until actual server tag contents are available.
+    pub fn matches_block(&self, block: BlockKind) -> bool {
+        if let HolderSet::Named { key, contents } = &self.blocks
+            && contents.is_empty()
+        {
+            return crate::tags::block_tag(key).is_some_and(|tag| tag.contains(&block));
+        }
+        self.blocks.contains(block)
+    }
+}
+
 #[derive(AzBuf, Clone, Debug, PartialEq, Codec)]
 pub struct Tool {
     pub rules: Vec<ToolRule>,
-    #[codec(optional)]
+    #[codec(optional, default = 1.)]
     pub default_mining_speed: f32,
     #[var]
-    #[codec(optional)]
+    #[codec(optional, default = 1)]
     pub damage_per_block: i32,
-    #[codec(optional)]
+    #[codec(optional, default = true)]
     pub can_destroy_blocks_in_creative: bool,
 }
 
