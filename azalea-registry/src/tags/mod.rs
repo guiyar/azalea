@@ -4,10 +4,13 @@ use azalea_block::BlockStates;
 
 use crate::{Registry, builtin::BlockKind};
 
+mod block_lookup;
 pub mod blocks;
 pub mod entities;
 pub mod fluids;
 pub mod items;
+
+pub use block_lookup::block_tag;
 
 /// A set of registry items.
 #[derive(Clone, Debug)]

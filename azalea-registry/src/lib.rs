@@ -172,9 +172,11 @@ impl<D> From<Vec<D>> for HolderSet<D> {
 }
 impl<D: Codec> Codec for HolderSet<D> {
     fn codec_read<O: azalea_codec::Ops>(ops: &O) -> azalea_codec::error::ReadResult<Self> {
-        if let Ok(key) = Identifier::codec_read(ops) {
+        if let Ok(value) = ops.get_string()
+            && let Some(key) = value.strip_prefix('#')
+        {
             return Ok(Self::Named {
-                key,
+                key: Identifier::new(key),
                 contents: vec![],
             });
         }
@@ -196,7 +198,7 @@ impl<D: Codec> Codec for HolderSet<D> {
                     contents.codec_write()
                 }
             }
-            Self::Named { key, contents: _ } => key.codec_write(),
+            Self::Named { key, contents: _ } => format!("#{key}").codec_write(),
         }
     }
 }
@@ -286,5 +288,37 @@ impl<R: Registry + PartialEq, Direct: AzBuf + PartialEq> PartialEq for Holder<R,
 impl<R: Registry + Default, Direct: AzBuf> Default for Holder<R, Direct> {
     fn default() -> Self {
         Self::Reference(R::default())
+    }
+}
+
+#[cfg(test)]
+mod holder_set_tests {
+    use super::*;
+    use crate::builtin::BlockKind;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn holder_set_codec_distinguishes_registry_entries_and_tags() {
+        let direct = HolderSet::<BlockKind>::codec_read(&json!("minecraft:cobweb")).unwrap();
+        assert!(direct.contains(BlockKind::Cobweb));
+        assert!(matches!(&direct, HolderSet::Direct { .. }));
+        assert_eq!(
+            direct.codec_write::<Value>().unwrap(),
+            json!("minecraft:cobweb")
+        );
+
+        let list = HolderSet::<BlockKind>::codec_read(&json!(["minecraft:stone", "minecraft:dirt"]))
+            .unwrap();
+        assert!(list.contains(BlockKind::Stone));
+        assert!(list.contains(BlockKind::Dirt));
+
+        let named = HolderSet::<BlockKind>::codec_read(&json!("#minecraft:mineable/pickaxe"))
+            .unwrap();
+        assert!(matches!(&named, HolderSet::Named { key, .. }
+            if key == &Identifier::new("minecraft:mineable/pickaxe")));
+        assert_eq!(
+            named.codec_write::<Value>().unwrap(),
+            json!("#minecraft:mineable/pickaxe")
+        );
     }
 }
